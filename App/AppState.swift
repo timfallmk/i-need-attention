@@ -187,9 +187,6 @@ final class AppState {
             async let outgoingFetch = CloudKitService.shared.fetchMostRecentOutgoing(pair: pair)
             async let incomingFetch = CloudKitService.shared.fetchMostRecentIncoming(pair: pair)
             let (outgoing, incoming) = try await (outgoingFetch, incomingFetch)
-            let dismissedName = DismissedOutgoing.recordName
-            let wasDismissed = outgoing?.state == .acknowledged && outgoing?.id.recordName == dismissedName
-            pendingOutgoing = wasDismissed ? nil : outgoing
             lastIncoming = incoming
             reconcileSnoozeState()
             if incoming == nil || incoming?.state == .acknowledged {
@@ -209,6 +206,12 @@ final class AppState {
                     await LocalNotifications.removeDelivered(matchingRecordName: answered.id.recordName)
                 }
             }
+            // Last, because it can go back to the network: `incoming` is already applied
+            // by then, so an alert arriving during the wait is not overwritten by it.
+            let settled = try await settledOutgoing(queried: outgoing, pair: pair)
+            let wasDismissed = settled?.state == .acknowledged
+                && settled?.id.recordName == DismissedOutgoing.recordName
+            pendingOutgoing = wasDismissed ? nil : settled
         } catch {
             // Either fetch can raise this, and only one of them means anything: our own
             // zone missing is a gap `bootstrap` closes, the partner's means they have
@@ -217,6 +220,31 @@ final class AppState {
             log.error("reconcile: \(error.localizedDescription)")
         }
         pushWatchSnapshot()
+    }
+
+    /// The outgoing alert to show, given what the query for the newest one returned. When
+    /// the query has not caught up with the alert on screen, that alert is fetched by ID
+    /// before anything replaces it. See `OutgoingReconciliation`.
+    ///
+    /// Rethrows only a missing zone, which the caller has to see because it may mean the
+    /// partner has unpaired.
+    private func settledOutgoing(queried: AlertRecord?, pair: PairState) async throws -> AlertRecord? {
+        guard let known = pendingOutgoing,
+              OutgoingReconciliation.needsLookup(showing: known, queried: queried) else { return queried }
+
+        let lookup: OutgoingReconciliation.Lookup
+        do {
+            lookup = .found(try await CloudKitService.shared.fetchAlert(recordID: known.id, pair: pair))
+        } catch where error.isMissingCloudKitZone {
+            throw error
+        } catch let error as CKError where error.code == .unknownItem {
+            lookup = .gone
+        } catch {
+            log.error("reconcile: could not re-read the outgoing alert: \(error.localizedDescription)")
+            lookup = .unreadable
+        }
+        return OutgoingReconciliation.resolve(lookedUp: known, lookup: lookup,
+                                              showing: pendingOutgoing, queried: queried)
     }
 
     private static func clearDeliveredAckNotifications() async {
