@@ -48,6 +48,7 @@ final class DataErasureTests: XCTestCase {
         AccountIdentityPublished.done = true
         AccountIdentity.id = "_abc123"
         DismissedOutgoing.recordName = "alert-1"
+        DismissedOutgoing.createdAt = Date()
 
         UserDefaults.standard.set(Data("{}".utf8), forKey: LegacyPairing.storageKeyV1)
         UserDefaults.standard.set(Data("{}".utf8), forKey: LegacyPairing.storageKeyV2)
@@ -85,6 +86,7 @@ final class DataErasureTests: XCTestCase {
         XCTAssertFalse(AccountIdentityPublished.done)
         XCTAssertNil(AccountIdentity.id)
         XCTAssertNil(DismissedOutgoing.recordName)
+        XCTAssertNil(DismissedOutgoing.createdAt)
 
         XCTAssertFalse(LegacyPairing.exists)
         XCTAssertNil(LegacyHistoryCaptureState.load())

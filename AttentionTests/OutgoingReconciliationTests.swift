@@ -97,4 +97,30 @@ final class OutgoingReconciliationTests: XCTestCase {
         XCTAssertNil(OutgoingReconciliation.resolve(lookedUp: answered, lookup: .found(answered),
                                                     showing: nil, queried: nil))
     }
+
+    // MARK: - What the user has dismissed
+
+    func testADismissedAlertAndAnythingBeforeItStayDismissed() {
+        let dismissed = alert(.acknowledged, at: 600)
+        for candidate in [dismissed, alert(.acknowledged), alert(.sent)] {
+            XCTAssertTrue(OutgoingReconciliation.isDismissed(candidate,
+                                                             recordName: dismissed.id.recordName,
+                                                             createdAt: dismissed.createdAt))
+        }
+    }
+
+    func testAnAlertSentAfterTheDismissedOneIsShown() {
+        let dismissed = alert(.acknowledged)
+        XCTAssertFalse(OutgoingReconciliation.isDismissed(alert(.sent, at: 600),
+                                                          recordName: dismissed.id.recordName,
+                                                          createdAt: dismissed.createdAt))
+    }
+
+    /// Recorded by a build that stored only the name.
+    func testADismissalWithNoDateCoversOnlyItsOwnAlert() {
+        let dismissed = alert(.acknowledged, at: 600)
+        XCTAssertTrue(OutgoingReconciliation.isDismissed(dismissed, recordName: dismissed.id.recordName, createdAt: nil))
+        XCTAssertFalse(OutgoingReconciliation.isDismissed(alert(.sent), recordName: dismissed.id.recordName, createdAt: nil))
+        XCTAssertFalse(OutgoingReconciliation.isDismissed(alert(.sent), recordName: nil, createdAt: nil))
+    }
 }

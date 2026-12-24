@@ -209,14 +209,23 @@ final class AppState {
             // Last, because it can go back to the network: `incoming` is already applied
             // by then, so an alert arriving during the wait is not overwritten by it.
             let settled = try await settledOutgoing(queried: outgoing, pair: pair)
-            let wasDismissed = settled?.state == .acknowledged
-                && settled?.id.recordName == DismissedOutgoing.recordName
+            // An unpair or erase can finish during any of the waits above, and it has
+            // already cleared what this would put back.
+            guard self.pair?.pairKey == pair.pairKey else { return }
+            let wasDismissed = settled.map {
+                OutgoingReconciliation.isDismissed($0, recordName: DismissedOutgoing.recordName,
+                                                   createdAt: DismissedOutgoing.createdAt)
+            } ?? false
             pendingOutgoing = wasDismissed ? nil : settled
         } catch {
             // Either fetch can raise this, and only one of them means anything: our own
             // zone missing is a gap `bootstrap` closes, the partner's means they have
             // unpaired. `endPairingIfPartnerZoneIsGone` checks which.
-            if await endPairingIfPartnerZoneIsGone(error, pair: pair) { return }
+            if await endPairingIfPartnerZoneIsGone(error, pair: pair) {
+                // It can keep the pairing, and `lastIncoming` may already have changed.
+                pushWatchSnapshot()
+                return
+            }
             log.error("reconcile: \(error.localizedDescription)")
         }
         pushWatchSnapshot()
@@ -561,7 +570,10 @@ final class AppState {
             log.debug("dropping stale watch clear for record \(recordName, privacy: .public)")
             return
         }
-        if !isDemo { DismissedOutgoing.recordName = outgoing.id.recordName }
+        if !isDemo {
+            DismissedOutgoing.recordName = outgoing.id.recordName
+            DismissedOutgoing.createdAt = outgoing.createdAt
+        }
         pendingOutgoing = nil
         pushWatchSnapshot()
     }
