@@ -50,4 +50,13 @@ enum OutgoingReconciliation {
             return showing
         }
     }
+
+    /// Whether the user has already dismissed this alert, or a later one. The query can
+    /// miss the dismissed alert and return the one before it, which was off the screen
+    /// long before the dismissal and has no reason to come back.
+    static func isDismissed(_ alert: AlertRecord, recordName: String?, createdAt: Date?) -> Bool {
+        if alert.state == .acknowledged && alert.id.recordName == recordName { return true }
+        guard let createdAt else { return false }
+        return alert.createdAt < createdAt
+    }
 }

@@ -310,18 +310,26 @@ enum UnpairedElsewhereNotice {
     }
 }
 
-/// Record name of the most recently user-dismissed acknowledged alert, so
-/// `reconcileLatestAlert` doesn't re-surface it after a background/relaunch.
+/// The most recently user-dismissed acknowledged alert, so `reconcileLatestAlert`
+/// doesn't re-surface it, or one sent before it, after a background/relaunch.
 enum DismissedOutgoing {
     static let storageKey = "attention.dismissedOutgoingRecordName"
+    static let createdAtStorageKey = "attention.dismissedOutgoingCreatedAt"
 
     static var recordName: String? {
         get { UserDefaults.standard.string(forKey: storageKey) }
         set { UserDefaults.standard.set(newValue, forKey: storageKey) }
     }
 
+    /// Nil for a dismissal recorded before this was stored.
+    static var createdAt: Date? {
+        get { UserDefaults.standard.object(forKey: createdAtStorageKey) as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: createdAtStorageKey) }
+    }
+
     static func clear() {
         UserDefaults.standard.removeObject(forKey: storageKey)
+        UserDefaults.standard.removeObject(forKey: createdAtStorageKey)
     }
 }
 
